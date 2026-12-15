@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>無人島開拓シミュレーション</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#79b5d9;font-family:-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;position:fixed;inset:0}
+  #game{position:fixed;inset:0;touch-action:none;overscroll-behavior:none}
+  #game canvas{display:block;touch-action:none}
+  .hud{position:fixed;z-index:10;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.55);pointer-events:none}
+  #topbar{top:calc(env(safe-area-inset-top,0px) + 6px);left:calc(env(safe-area-inset-left,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:700}
+  .chip{background:rgba(20,40,30,.55);border-radius:10px;padding:3px 8px;white-space:nowrap}
+  .chip small{opacity:.75;font-weight:600}
+  #ver{opacity:.85;font-size:10px}
+  #stats{display:flex;gap:6px;align-items:center}
+  .stat{display:flex;align-items:center;gap:3px;background:rgba(20,40,30,.55);border-radius:10px;padding:3px 7px}
+  .bar{width:52px;height:7px;background:rgba(255,255,255,.25);border-radius:4px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:4px;transition:width .3s}
+  #hpBar{background:#ff6b6b}#hungerBar{background:#ffb347}#thirstBar{background:#4fc3f7}
+  #inv{top:calc(env(safe-area-inset-top,0px) + 38px);left:calc(env(safe-area-inset-left,0px) + 8px);display:flex;gap:5px;flex-wrap:wrap;font-size:12px;font-weight:700;max-width:70vw}
+  #toast{top:18%;left:50%;transform:translateX(-50%);background:rgba(20,35,25,.78);border-radius:14px;padding:8px 16px;font-size:14px;font-weight:700;opacity:0;transition:opacity .25s;max-width:86vw;text-align:center;pointer-events:none}
+  #toast.show{opacity:1}
+  button{font-family:inherit;touch-action:manipulation;cursor:pointer;border:none;color:#fff;font-weight:800}
+  button:active{transform:scale(.94)}
+  #joyBase{position:fixed;z-index:20;left:calc(env(safe-area-inset-left,0px) + 18px);bottom:calc(env(safe-area-inset-bottom,0px) + 18px);width:118px;height:118px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.45);touch-action:none}
+  #joyKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.75);transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+  #btns{position:fixed;z-index:20;right:calc(env(safe-area-inset-right,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+  #btnRow{display:flex;gap:6px}
+  .smallBtn{background:rgba(30,60,45,.78);border-radius:12px;padding:9px 12px;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+  #actionBtn{width:86px;height:86px;border-radius:50%;background:linear-gradient(145deg,#ffb347,#ff7e47);font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.4);padding:6px;line-height:1.25}
+  #actionBtn.idle{background:rgba(90,100,95,.65)}
+  .panel{position:fixed;z-index:30;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(24,42,34,.94);border-radius:18px;padding:14px;color:#fff;width:min(560px,92vw);max-height:88vh;overflow-y:auto;box-shadow:0 8px 30px rgba(0,0,0,.5);display:none}
+  .panel.open{display:block}
+  .panel h2{margin:0 0 10px;font-size:16px}
+  .panel .closeX{position:absolute;top:8px;right:10px;background:rgba(255,255,255,.15);border-radius:10px;width:34px;height:34px;font-size:16px}
+  #buildGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .buildItem{background:rgba(255,255,255,.1);border-radius:14px;padding:10px 4px;font-size:13px;text-align:center;line-height:1.5}
+  .buildItem .cost{display:block;font-size:11px;opacity:.85;font-weight:600}
+  .buildItem:disabled{opacity:.38}
+  .menuBtn{display:block;width:100%;background:rgba(255,255,255,.12);border-radius:12px;padding:12px;font-size:14px;margin:8px 0;text-align:left}
+  .menuBtn.danger{background:rgba(200,60,50,.35)}
+  #nameRow{display:flex;gap:8px;margin:8px 0}
+  #nameInput{flex:1;border:none;border-radius:12px;padding:11px;font-size:15px;font-family:inherit;min-width:0}
+  #nameSave{background:#43a047;border-radius:12px;padding:11px 16px;font-size:14px}
+  .help{font-size:12px;line-height:1.7;opacity:.9}
+  #loading{position:fixed;inset:0;z-index:50;background:linear-gradient(#79b5d9,#cfeef7);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#17405c;font-weight:800;text-align:center;padding:20px}
+  #loading .spin{font-size:44px;animation:bob 1s ease-in-out infinite alternate}
+  @keyframes bob{from{transform:translateY(0)}to{transform:translateY(-10px)}}
+  #loadMsg{font-size:14px;max-width:80vw;line-height:1.6}
+  #rotate{position:fixed;inset:0;z-index:60;background:#17405c;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font-weight:800}
+  #rotate .phone{font-size:56px;animation:rot 1.6s ease-in-out infinite}
+  @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
+  @media (orientation:portrait){
+    #rotate{display:flex}
+  }
+  @media (max-height:420px){
+    #joyBase{width:100px;height:100px}
+    #actionBtn{width:74px;height:74px;font-size:13px}
+    .bar{width:40px}
+    #inv{top:calc(env(safe-area-inset-top,0px) + 34px)}
+  }
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<div class="hud" id="topbar">
+  <span class="chip">🏝️ <span id="islandName">無人島</span> <small id="ver">v1.0.0</small></span>
+  <span class="chip" id="clock">1日目 07:00 ☀️</span>
+  <span class="chip">開拓度 <span id="dev">0</span> <small id="rank">漂流者</small></span>
+  <span id="stats">
+    <span class="stat">❤️<span class="bar"><i id="hpBar" style="width:100%"></i></span></span>
+    <span class="stat">🍖<span class="bar"><i id="hungerBar" style="width:100%"></i></span></span>
+    <span class="stat">💧<span class="bar"><i id="thirstBar" style="width:100%"></i></span></span>
+  </span>
+</div>
+<div class="hud" id="inv"></div>
+<div class="hud" id="toast"></div>
+
+<div id="joyBase"><div id="joyKnob"></div></div>
+<div id="btns">
+  <div id="btnRow">
+    <button class="smallBtn" id="eatBtn">🍎 食べる</button>
+    <button class="smallBtn" id="drinkBtn">💧 飲む</button>
+    <button class="smallBtn" id="menuBtn">☰ メニュー</button>
+    <button class="smallBtn" id="buildBtn">🔨 建設</button>
+  </div>
+  <button id="actionBtn" class="idle">しらべる</button>
+</div>
+
+<div class="panel" id="buildPanel">
+  <h2>🔨 建設（自分の前に置くよ）</h2>
+  <button class="closeX" data-close="buildPanel">✕</button>
+  <div id="buildGrid"></div>
+</div>
+
+<div class="panel" id="menuPanel">
+  <h2>☰ メニュー</h2>
+  <button class="closeX" data-close="menuPanel">✕</button>
+  <div id="nameRow">
+    <input id="nameInput" maxlength="12" placeholder="島の名前を決めよう">
+    <button id="nameSave">名前を付ける</button>
+  </div>
+  <button class="menuBtn" id="sleepBtn">😴 寝て朝にする（体力回復）</button>
+  <div class="help">
+    操作：左下ジョイスティックで移動／画面ドラッグでカメラ回転（PCはWASD＋ドラッグ、ホイールでズーム）<br>
+    木・岩・草・果物・池に近づくと右下ボタンで集められる。素材を集めて建設で島を開拓しよう。<br>
+    作業台のそばで斧が作れる（集める量アップ）。焚き火では果物を焼ける。畑は時間がたつと収穫できるよ。
+  </div>
+  <button class="menuBtn danger" id="resetBtn">🗑️ 最初からやり直す</button>
+</div>
+
+<div id="loading">
+  <div class="spin">🏝️</div>
+  <div style="font-size:20px">無人島開拓シミュレーション</div>
+  <div id="loadMsg">読み込み中…</div>
+</div>
+<div id="rotate">
+  <div class="phone">📱</div>
+  <div style="font-size:19px">横向きにしてね</div>
+  <div style="font-size:13px;opacity:.85">このゲームは横画面専用だよ</div>
+</div>
+
+<script>
+window.__bootError = null;
+window.addEventListener('error', function(e){
+  var m = document.getElementById('loadMsg');
+  if(m && document.getElementById('loading').style.display !== 'none'){
+    m.textContent = '読み込みでエラーが出たよ：' + (e.message || '不明') + '　通信を確認して再読み込みしてね。';
+  }
+});
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+var loadMsg = document.getElementById('loadMsg');
+if(typeof THREE === 'undefined'){
+  loadMsg.textContent = '3Dライブラリ（Three.js）の読み込みに失敗したよ。通信を確認して再読み込みしてね。';
+  return;
+}
+loadMsg.textContent = '島を作ってるよ…';
+
+/* ---------- state ---------- */
+var SAVE_KEY = 'mujinto-sim-save-v1';
+function defaultState(){
+  return {
+    islandName:'無人島', day:1, minutes:7*60, totalMin:7*60,
+    hp:100, hunger:85, thirst:80,
+    inv:{wood:0, stone:0, fiber:0, fruit:2, water:1, cooked:0},
+    px:0, pz:16, yaw:0, axe:false,
+    buildings:[], nodeAmt:{}
+  };
+}
+var S = defaultState();
+try{
+  var raw = localStorage.getItem(SAVE_KEY);
+  if(raw){
+    var p = JSON.parse(raw);
+    if(p && typeof p === 'object'){
+      var d = defaultState();
+      for(var k in d){ if(p[k] !== undefined) S[k] = p[k]; }
+      S.inv = Object.assign(d.inv, p.inv || {});
+    }
+  }
+}catch(e){}
+function save(){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){}
+}
+
+/* ---------- helpers ---------- */
+function $(id){ return document.getElementById(id); }
+var toastTimer = null;
+function toast(msg){
+  var t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 2400);
+}
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+var seed = 1234567;
+function rnd(){ seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+function rr(a,b){ return a + rnd() * (b - a); }
+
+/* ---------- three setup ---------- */
+var container = $('game');
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 60, 160);
+var camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.1, 400);
+var renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+var hemi = new THREE.HemisphereLight(0xcfefff, 0x6a9a5a, 0.85);
+scene.add(hemi);
+var sun = new THREE.DirectionalLight(0xffffff, 1.0);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-55; sun.shadow.camera.right=55;
+sun.shadow.camera.top=55; sun.shadow.camera.bottom=-55;
+sun.shadow.camera.far=220;
+scene.add(sun); scene.add(sun.target);
+var moon = new THREE.DirectionalLight(0x8fb4ff, 0);
+scene.add(moon);
+
+function mat(c){ return new THREE.MeshLambertMaterial({color:c}); }
+function box(w,h,d,c,x,y,z){
+  var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat(c));
+  m.position.set(x||0,y||0,z||0); m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+function cyl(rt,rb,h,c,x,y,z,seg){
+  var m = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg||8), mat(c));
+  m.position.set(x||0,y||0,z||0); m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+function cone(r,h,c,x,y,z,seg){
+  var m = new THREE.Mesh(new THREE.ConeGeometry(r,h,seg||8), mat(c));
+  m.position.set(x||0,y||0,z||0); m.castShadow = true;
+  return m;
+}
+function sph(r,c,x,y,z){
+  var m = new THREE.Mesh(new THREE.SphereGeometry(r,10,8), mat(c));
+  m.position.set(x||0,y||0,z||0); m.castShadow = true;
+  return m;
+}
+
+/* ---------- island ---------- */
+var ISLAND_R = 48;
+var ocean = new THREE.Mesh(new THREE.CircleGeometry(220, 40),
+  new THREE.MeshLambertMaterial({color:0x2e8fc7}));
+ocean.rotation.x = -Math.PI/2; ocean.position.y = -0.55;
+scene.add(ocean);
+
+var sand = new THREE.Mesh(new THREE.CylinderGeometry(ISLAND_R, ISLAND_R-4, 1.4, 44), mat(0xf2ddab));
+sand.position.y = -0.7; sand.receiveShadow = true;
+scene.add(sand);
+var grassDisc = new THREE.Mesh(new THREE.CylinderGeometry(40, 42, 1.2, 40), mat(0x6fbf5a));
+grassDisc.position.y = -0.55; grassDisc.receiveShadow = true;
+scene.add(grassDisc);
+
+/* pond */
+var POND = {x:15, z:-11, r:6.5};
+var pondMesh = new THREE.Mesh(new THREE.CircleGeometry(POND.r, 26),
+  new THREE.MeshLambertMaterial({color:0x4fc3e8}));
+pondMesh.rotation.x = -Math.PI/2; pondMesh.position.set(POND.x, 0.08, POND.z);
+scene.add(pondMesh);
+var pondSand = new THREE.Mesh(new THREE.RingGeometry(POND.r, POND.r+1.1, 26), mat(0xe8d29a));
+pondSand.rotation.x = -Math.PI/2; pondSand.position.set(POND.x, 0.05, POND.z);
+scene.add(pondSand);
+
+/* mountain */
+var MOUNT = {x:-27, z:-24, r:10};
+(function(){
+  var g = new THREE.Group();
+  g.add(cone(11, 13, 0x8a8f96, 0, 6.5, 0, 7));
+  g.add(cone(4.2, 5, 0xffffff, 0, 11.4, 0, 7));
+  g.add(cone(7, 8, 0x7d8288, 8, 4, 5, 7));
+  g.add(cone(6, 7, 0x949aa1, -7, 3.5, 6, 7));
+  g.position.set(MOUNT.x, 0, MOUNT.z);
+  scene.add(g);
+})();
+
+/* clouds */
+var clouds = [];
+for(var ci=0; ci<9; ci++){
+  var cg = new THREE.Group();
+  var cm = new THREE.MeshLambertMaterial({color:0xffffff, transparent:true, opacity:0.85});
+  for(var cj=0; cj<3; cj++){
+    var cs = new THREE.Mesh(new THREE.SphereGeometry(rr(2,3.6), 8, 6), cm);
+    cs.position.set(cj*2.6-2.6, rr(-.4,.4), rr(-1,1)); cs.scale.y = 0.55;
+    cg.add(cs);
+  }
+  cg.position.set(rr(-90,90), rr(26,38), rr(-90,90));
+  scene.add(cg); clouds.push(cg);
+}
+
+/* ---------- resource nodes ---------- */
+var nodes = [];   // {id,type,x,z,group,amt,maxAmt,respawnAt,baseScale,shake}
+function addNode(type, x, z, group){
+  group.position.set(x, 0, z);
+  group.rotation.y = rr(0, Math.PI*2);
+  scene.add(group);
+  var id = type + '-' + nodes.length;
+  var amt = (S.nodeAmt[id] !== undefined) ? S.nodeAmt[id] : 3;
+  var n = {id:id, type:type, x:x, z:z, group:group, amt:amt, maxAmt:3,
+           respawnAt:0, shake:0};
+  if(amt <= 0){ group.scale.setScalar(0.35); n.respawnAt = S.totalMin + 90; }
+  nodes.push(n);
+  return n;
+}
+function makeTree(fruitTree){
+  var g = new THREE.Group();
+  g.add(cyl(0.22, 0.34, 2.2, 0x8a5a33, 0, 1.1, 0));
+  var greens = [0x3e9e4f, 0x4caf50, 0x359846];
+  g.add(cone(1.7, 2.6, greens[Math.floor(rnd()*3)], 0, 3.2, 0, 8));
+  g.add(cone(1.25, 2.1, greens[Math.floor(rnd()*3)], 0, 4.6, 0, 8));
+  if(fruitTree){
+    for(var i=0;i<6;i++){
+      var a = rr(0, Math.PI*2);
+      g.add(sph(0.22, 0xff5252, Math.cos(a)*1.15, rr(2.6,4.2), Math.sin(a)*1.15));
+    }
+  }
+  return g;
+}
+function makePalm(){
+  var g = new THREE.Group();
+  var trunk = cyl(0.16, 0.26, 3.6, 0xa9743f, 0, 1.8, 0);
+  trunk.rotation.z = 0.22; g.add(trunk);
+  for(var i=0;i<6;i++){
+    var leaf = cone(0.5, 2.6, 0x43b581, 0, 0, 0, 5);
+    var holder = new THREE.Group();
+    leaf.position.y = 1.2; leaf.scale.z = 0.25;
+    holder.add(leaf);
+    holder.position.set(0.78, 3.55, 0);
+    holder.rotation.y = i * Math.PI/3;
+    holder.rotation.z = 1.15;
+    g.add(holder);
+  }
+  g.add(sph(0.28, 0x7a4a21, 0.6, 3.3, 0.25));
+  g.add(sph(0.28, 0x7a4a21, 0.95, 3.3, -0.2));
+  return g;
+}
+function makeRock(){
+  var g = new THREE.Group();
+  var r1 = new THREE.Mesh(new THREE.DodecahedronGeometry(rr(0.8,1.2)), mat(0x9aa0a6));
+  r1.position.y = 0.6; r1.castShadow = true; g.add(r1);
+  var r2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5), mat(0x848b92));
+  r2.position.set(0.8, 0.35, 0.4); r2.castShadow = true; g.add(r2);
+  return g;
+}
+function makeGrassTuft(){
+  var g = new THREE.Group();
+  for(var i=0;i<5;i++){
+    var b = cone(0.16, rr(0.8,1.3), i%2 ? 0x58b368 : 0x7ed957, rr(-.4,.4), 0.5, rr(-.4,.4), 5);
+    b.rotation.z = rr(-.25,.25);
+    g.add(b);
+  }
+  return g;
+}
+function makeBush(){
+  var g = new THREE.Group();
+  g.add(sph(0.85, 0x2f9e44, 0, 0.7, 0));
+  g.add(sph(0.6, 0x37b24d, 0.6, 0.55, 0.3));
+  for(var i=0;i<7;i++){
+    var a = rr(0, Math.PI*2);
+    g.add(sph(0.17, 0xff7043, Math.cos(a)*0.8, rr(0.5,1.3), Math.sin(a)*0.8));
+  }
+  return g;
+}
+function scatterPos(minR, maxR){
+  for(var t=0;t<40;t++){
+    var a = rr(0, Math.PI*2), r = rr(minR, maxR);
+    var x = Math.cos(a)*r, z = Math.sin(a)*r;
+    var dp = Math.hypot(x-POND.x, z-POND.z);
+    var dm = Math.hypot(x-MOUNT.x, z-MOUNT.z);
+    var ds = Math.hypot(x-0, z-16);
+    if(dp > POND.r+2 && dm > MOUNT.r+1 && ds > 4) return {x:x, z:z};
+  }
+  return {x:rr(-20,20), z:rr(-20,20)};
+}
+var i, pos;
+for(i=0;i<17;i++){ pos = scatterPos(6, 38); addNode(i<5 ? 'fruitTree' : 'tree', pos.x, pos.z, makeTree(i<5)); }
+for(i=0;i<7;i++){
+  var pa = rr(0, Math.PI*2), pr = rr(41, 45);
+  addNode('palm', Math.cos(pa)*pr, Math.sin(pa)*pr, makePalm());
+}
+for(i=0;i<10;i++){ pos = scatterPos(5, 40); addNode('rock', pos.x, pos.z, makeRock()); }
+for(i=0;i<14;i++){ pos = scatterPos(4, 39); addNode('grass', pos.x, pos.z, makeGrassTuft()); }
+for(i=0;i<6;i++){ pos = scatterPos(6, 36); addNode('bush', pos.x, pos.z, makeBush()); }
+
+/* decorations: flowers */
+for(i=0;i<26;i++){
+  pos = scatterPos(4, 39);
+  var fg = new THREE.Group();
+  fg.add(cyl(0.03,0.03,0.5,0x3e9e4f,0,0.25,0,5));
+  fg.add(sph(0.16, [0xff8fab,0xffd93d,0xffffff,0xc77dff][i%4], 0, 0.55, 0));
+  fg.position.set(pos.x, 0, pos.z);
+  scene.add(fg);
+}
+
+/* ---------- player ---------- */
+var player = new THREE.Group();
+(function(){
+  var body = cyl(0.34, 0.42, 0.95, 0x4a90d9, 0, 0.95, 0); player.add(body);
+  player.add(sph(0.36, 0xffcf9e, 0, 1.78, 0));
+  var hat = cone(0.55, 0.4, 0xf2c94c, 0, 2.12, 0, 10); player.add(hat);
+  player.add(box(0.5, 0.62, 0.28, 0xe07b39, 0, 1.05, -0.42)); // backpack
+  var legL = box(0.2, 0.55, 0.24, 0x3b5bdb, -0.17, 0.28, 0); legL.name='legL'; player.add(legL);
+  var legR = box(0.2, 0.55, 0.24, 0x3b5bdb, 0.17, 0.28, 0); legR.name='legR'; player.add(legR);
+  var armL = box(0.16, 0.6, 0.2, 0xffcf9e, -0.5, 1.05, 0); armL.name='armL'; player.add(armL);
+  var armR = box(0.16, 0.6, 0.2, 0xffcf9e, 0.5, 1.05, 0); armR.name='armR'; player.add(armR);
+})();
+player.position.set(S.px, 0, S.pz);
+scene.add(player);
+var playerAngle = Math.PI;
+
+/* ---------- buildings ---------- */
+var BUILDINGS = {
+  campfire:{name:'焚き火', icon:'🔥', cost:{wood:3, stone:2}, dev:10, radius:1.1},
+  workbench:{name:'作業台', icon:'🛠️', cost:{wood:4}, dev:15, radius:1.1},
+  hut:{name:'小屋', icon:'🏠', cost:{wood:10, fiber:4}, dev:40, radius:2.4},
+  farm:{name:'畑', icon:'🌱', cost:{wood:2, fiber:2}, dev:20, radius:1.6},
+  fence:{name:'柵', icon:'🚧', cost:{wood:2}, dev:5, radius:0.8},
+  bed:{name:'ベッド', icon:'🛏️', cost:{wood:4, fiber:3}, dev:15, radius:1.2},
+  storage:{name:'収納箱', icon:'📦', cost:{wood:5}, dev:10, radius:0.9},
+  flag:{name:'旗', icon:'🚩', cost:{wood:2, fiber:1}, dev:8, radius:0.5}
+};
+var ITEM_NAME = {wood:'🪵木材', stone:'🪨石', fiber:'🌿繊維', fruit:'🍎果物', water:'💧水', cooked:'🍢焼き果物'};
+var flames = [];
+var buildingObjs = []; // {type,x,z,rot,group,plantedAt,light?,sprouts?}
+
+function makeBuildingMesh(type){
+  var g = new THREE.Group();
+  var extra = {};
+  if(type === 'campfire'){
+    for(var i=0;i<7;i++){
+      var a = i/7*Math.PI*2;
+      var st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28), mat(0x9aa0a6));
+      st.position.set(Math.cos(a)*0.75, 0.18, Math.sin(a)*0.75); st.castShadow = true;
+      g.add(st);
+    }
+    var log1 = cyl(0.11,0.11,1.1,0x7a4a21,0,0.18,0); log1.rotation.z = Math.PI/2; g.add(log1);
+    var log2 = cyl(0.11,0.11,1.1,0x8a5a33,0,0.3,0); log2.rotation.x = Math.PI/2; g.add(log2);
+    var flame = cone(0.42, 1.1, 0xff8c42, 0, 0.85, 0, 7);
+    flame.material = new THREE.MeshBasicMaterial({color:0xff8c42});
+    var flame2 = cone(0.24, 0.75, 0xffd93d, 0, 0.8, 0, 7);
+    flame2.material = new THREE.MeshBasicMaterial({color:0xffd93d});
+    g.add(flame); g.add(flame2);
+    extra.flames = [flame, flame2];
+    var light = new THREE.PointLight(0xff9a3c, 0, 16);
+    light.position.y = 1.6; g.add(light);
+    extra.light = light;
+  } else if(type === 'workbench'){
+    g.add(box(1.9, 0.16, 1.0, 0xa9743f, 0, 0.95, 0));
+    [[-0.8,-0.38],[0.8,-0.38],[-0.8,0.38],[0.8,0.38]].forEach(function(p){
+      g.add(box(0.14, 0.95, 0.14, 0x8a5a33, p[0], 0.47, p[1]));
+    });
+    g.add(box(0.5, 0.22, 0.4, 0x9aa0a6, -0.45, 1.14, 0));
+    g.add(box(0.7, 0.1, 0.3, 0xc98d4b, 0.45, 1.08, 0.1));
+  } else if(type === 'hut'){
+    g.add(box(3.6, 2.3, 3.2, 0xd9a05b, 0, 1.15, 0));
+    var roof = cone(3.1, 1.7, 0xb5651d, 0, 3.15, 0, 4);
+    roof.rotation.y = Math.PI/4; roof.scale.z = 0.88;
+    g.add(roof);
+    g.add(box(0.95, 1.7, 0.1, 0x6d4320, 0, 0.85, 1.62));
+    var win = box(0.8, 0.8, 0.08, 0xffe9a3, 1.15, 1.45, 1.62);
+    win.material = new THREE.MeshBasicMaterial({color:0xffe9a3});
+    g.add(win);
+    g.add(box(0.8, 0.8, 0.08, 0x8a5a33, -1.15, 1.45, 1.62));
+  } else if(type === 'farm'){
+    g.add(box(2.6, 0.22, 2.6, 0x6d4c2f, 0, 0.11, 0));
+    var sprouts = new THREE.Group();
+    for(var fx=-1; fx<=1; fx++) for(var fz=-1; fz<=1; fz++){
+      var sp = cone(0.3, 0.8, 0x58b368, fx*0.8, 0.55, fz*0.8, 6);
+      sprouts.add(sp);
+      var fr = sph(0.15, 0xff5252, fx*0.8+0.18, 0.75, fz*0.8);
+      fr.name = 'cropFruit';
+      sprouts.add(fr);
+    }
+    g.add(sprouts);
+    extra.sprouts = sprouts;
+  } else if(type === 'fence'){
+    [-0.9, 0, 0.9].forEach(function(x){ g.add(box(0.16, 1.1, 0.16, 0xa9743f, x, 0.55, 0)); });
+    g.add(box(2.1, 0.14, 0.1, 0xc98d4b, 0, 0.85, 0));
+    g.add(box(2.1, 0.14, 0.1, 0xc98d4b, 0, 0.45, 0));
+  } else if(type === 'bed'){
+    g.add(box(1.2, 0.35, 2.3, 0x8a5a33, 0, 0.3, 0));
+    g.add(box(1.1, 0.22, 2.15, 0x74c0fc, 0, 0.58, 0));
+    g.add(box(0.85, 0.18, 0.5, 0xffffff, 0, 0.66, -0.78));
+    g.add(box(1.2, 0.9, 0.14, 0xa9743f, 0, 0.65, -1.18));
+  } else if(type === 'storage'){
+    g.add(box(1.2, 1.0, 1.2, 0xc98d4b, 0, 0.5, 0));
+    g.add(box(1.32, 0.16, 1.32, 0xa9743f, 0, 1.06, 0));
+    g.add(box(0.3, 0.3, 0.08, 0x6d4320, 0, 0.62, 0.62));
+  } else if(type === 'flag'){
+    g.add(cyl(0.06, 0.08, 3.4, 0x8a5a33, 0, 1.7, 0));
+    var flagMesh = box(1.25, 0.75, 0.05, 0xff5252, 0.66, 2.95, 0);
+    g.add(flagMesh);
+    extra.flagMesh = flagMesh;
+  }
+  return {group:g, extra:extra};
+}
+function placeBuilding(type, x, z, rot, plantedAt){
+  var made = makeBuildingMesh(type);
+  made.group.position.set(x, 0, z);
+  made.group.rotation.y = rot;
+  scene.add(made.group);
+  var obj = {type:type, x:x, z:z, rot:rot, group:made.group,
+             plantedAt:(plantedAt !== undefined ? plantedAt : S.totalMin)};
+  for(var k in made.extra) obj[k] = made.extra[k];
+  if(obj.flames) flames.push(obj);
+  buildingObjs.push(obj);
+  return obj;
+}
+S.buildings.forEach(function(b){ placeBuilding(b.type, b.x, b.z, b.rot, b.plantedAt); });
+function syncBuildingsSave(){
+  S.buildings = buildingObjs.map(function(b){
+    return {type:b.type, x:b.x, z:b.z, rot:b.rot, plantedAt:b.plantedAt};
+  });
+}
+
+/* ---------- HUD ---------- */
+function devPoints(){
+  var d = 0;
+  buildingObjs.forEach(function(b){ d += BUILDINGS[b.type].dev; });
+  return d;
+}
+function rankName(d){
+  if(d >= 220) return '島の王様';
+  if(d >= 150) return '開拓マスター';
+  if(d >= 90) return '立派な開拓者';
+  if(d >= 45) return '島の住人';
+  if(d >= 15) return 'サバイバー';
+  return '漂流者';
+}
+function updateHUD(){
+  $('islandName').textContent = S.islandName;
+  var hh = Math.floor(S.minutes/60), mm = Math.floor(S.minutes%60);
+  var icon = (hh>=6 && hh<17) ? '☀️' : (hh>=17 && hh<19) ? '🌇' : '🌙';
+  $('clock').textContent = S.day + '日目 ' + ('0'+hh).slice(-2) + ':' + ('0'+mm).slice(-2) + ' ' + icon;
+  var d = devPoints();
+  $('dev').textContent = d;
+  $('rank').textContent = rankName(d);
+  $('hpBar').style.width = clamp(S.hp,0,100) + '%';
+  $('hungerBar').style.width = clamp(S.hunger,0,100) + '%';
+  $('thirstBar').style.width = clamp(S.thirst,0,100) + '%';
+  var html = '';
+  ['wood','stone','fiber','fruit','water','cooked'].forEach(function(k){
+    html += '<span class="chip">' + ITEM_NAME[k] + ' ' + S.inv[k] + '</span>';
+  });
+  if(S.axe) html += '<span class="chip">🪓斧</span>';
+  $('inv').innerHTML = html;
+}
+
+/* ---------- interaction ---------- */
+var NODE_LABEL = {
+  tree:'🪵 木を切る', palm:'🪵 ヤシを切る', fruitTree:'🍎 木をゆらす',
+  rock:'🪨 岩を割る', grass:'🌿 草を集める', bush:'🍊 果物を取る'
+};
+function nearestTarget(){
+  var px = player.position.x, pz = player.position.z;
+  var best = null, bestD = 3.4;
+  nodes.forEach(function(n){
+    if(n.amt <= 0) return;
+    var d = Math.hypot(px-n.x, pz-n.z);
+    if(d < bestD){ bestD = d; best = {kind:'node', node:n, label:NODE_LABEL[n.type]}; }
+  });
+  var dp = Math.hypot(px-POND.x, pz-POND.z);
+  if(dp < POND.r + 2.2 && dp < bestD + 1){
+    if(!best || dp - POND.r < bestD) best = {kind:'pond', label:'💧 水を汲む'};
+  }
+  buildingObjs.forEach(function(b){
+    var d = Math.hypot(px-b.x, pz-b.z);
+    if(d > 3.4) return;
+    var label = null;
+    if(b.type === 'campfire') label = S.inv.fruit > 0 ? '🍢 果物を焼く' : '🔥 焚き火であたたまる';
+    else if(b.type === 'workbench') label = S.axe ? '🛠️ 作業台' : '🪓 斧を作る（木2・石1）';
+    else if(b.type === 'bed') label = '😴 ベッドで寝る';
+    else if(b.type === 'farm') label = farmReady(b) ? '🍎 畑を収穫する' : '🌱 畑（育ってるよ）';
+    else if(b.type === 'hut') label = '🏠 小屋で休む';
+    if(label && (!best || d < bestD)){ bestD = d; best = {kind:'building', building:b, label:label}; }
+  });
+  return best;
+}
+function farmReady(b){ return S.totalMin - b.plantedAt >= 240; }
+var gatherCooldown = 0;
+function doAction(){
+  var t = nearestTarget();
+  if(!t){ toast('近くに何もないよ。木や岩に近づいてみて'); return; }
+  if(t.kind === 'pond'){
+    S.inv.water += 2; S.thirst = clamp(S.thirst + 8, 0, 100);
+    toast('💧 水を汲んだ！（水 +2）');
+  } else if(t.kind === 'node'){
+    if(gatherCooldown > 0) return;
+    gatherCooldown = 0.45;
+    var n = t.node;
+    n.amt--; n.shake = 1;
+    S.nodeAmt[n.id] = n.amt;
+    var bonus = S.axe ? 1 : 0;
+    var gain = 1 + Math.floor(Math.random()*2) + bonus;
+    if(n.type === 'tree' || n.type === 'palm'){
+      S.inv.wood += gain; toast('🪵 木材 +' + gain);
+    } else if(n.type === 'fruitTree'){
+      S.inv.fruit += gain; S.inv.wood += 1;
+      toast('🍎 果物 +' + gain + '、🪵 木材 +1');
+    } else if(n.type === 'rock'){
+      S.inv.stone += gain; toast('🪨 石 +' + gain);
+    } else if(n.type === 'grass'){
+      S.inv.fiber += gain + 1; toast('🌿 繊維 +' + (gain + 1));
+    } else if(n.type === 'bush'){
+      S.inv.fruit += gain; toast('🍊 果物 +' + gain);
+    }
+    S.hunger = clamp(S.hunger - 0.6, 0, 100);
+    S.thirst = clamp(S.thirst - 0.8, 0, 100);
+    if(n.amt <= 0){
+      n.group.scale.setScalar(0.35);
+      n.respawnAt = S.totalMin + 180;
+      toast('取りつくした！しばらくすると復活するよ');
+    }
+  } else if(t.kind === 'building'){
+    var b = t.building;
+    if(b.type === 'campfire'){
+      if(S.inv.fruit > 0){
+        var cook = Math.min(3, S.inv.fruit);
+        S.inv.fruit -= cook; S.inv.cooked += cook;
+        toast('🍢 焼き果物が ' + cook + ' 個できた！');
+      } else {
+        S.hp = clamp(S.hp + 6, 0, 100);
+        toast('🔥 あたたかい…体力 +6');
+      }
+    } else if(b.type === 'workbench'){
+      if(S.axe){ toast('🛠️ 斧はもう持ってるよ'); }
+      else if(S.inv.wood >= 2 && S.inv.stone >= 1){
+        S.inv.wood -= 2; S.inv.stone -= 1; S.axe = true;
+        toast('🪓 斧を作った！集める量が増えるよ');
+      } else toast('斧には木材2と石1がいるよ');
+    } else if(b.type === 'bed'){
+      sleep();
+    } else if(b.type === 'farm'){
+      if(farmReady(b)){
+        S.inv.fruit += 3;
+        b.plantedAt = S.totalMin;
+        syncBuildingsSave();
+        toast('🍎 畑から果物 +3 収穫！');
+      } else toast('🌱 まだ育ってる途中だよ');
+    } else if(b.type === 'hut'){
+      S.hp = clamp(S.hp + 10, 0, 100);
+      toast('🏠 小屋でひと休み。体力 +10');
+    }
+  }
+  updateHUD(); save();
+}
+function sleep(){
+  var before = S.minutes;
+  var add = (7*60 - S.minutes + 1440) % 1440;
+  if(add < 60) add += 1440;
+  S.totalMin += add;
+  S.minutes = 7*60;
+  S.day += (before > 7*60) ? 1 : 0;
+  if(add >= 1440) S.day += 1;
+  S.hp = clamp(S.hp + 45, 0, 100);
+  S.hunger = clamp(S.hunger - 14, 0, 100);
+  S.thirst = clamp(S.thirst - 16, 0, 100);
+  toast('😴 よく寝た！' + S.day + '日目の朝だよ');
+  updateHUD(); save();
+}
+
+/* ---------- build panel ---------- */
+function costText(cost){
+  return Object.keys(cost).map(function(k){ return ITEM_NAME[k] + cost[k]; }).join(' ');
+}
+function canAfford(cost){
+  return Object.keys(cost).every(function(k){ return S.inv[k] >= cost[k]; });
+}
+function renderBuildPanel(){
+  var grid = $('buildGrid');
+  grid.innerHTML = '';
+  Object.keys(BUILDINGS).forEach(function(type){
+    var def = BUILDINGS[type];
+    var btn = document.createElement('button');
+    btn.className = 'buildItem';
+    btn.innerHTML = def.icon + ' ' + def.name +
+      '<span class="cost">' + costText(def.cost) + '</span>';
+    btn.disabled = !canAfford(def.cost);
+    btn.addEventListener('click', function(){
+      if(!canAfford(def.cost)){ toast('素材が足りないよ'); return; }
+      Object.keys(def.cost).forEach(function(k){ S.inv[k] -= def.cost[k]; });
+      var fx = player.position.x + Math.sin(playerAngle) * 3.0;
+      var fz = player.position.z + Math.cos(playerAngle) * 3.0;
+      var d = Math.hypot(fx, fz);
+      if(d > ISLAND_R - 3){ fx *= (ISLAND_R-3)/d; fz *= (ISLAND_R-3)/d; }
+      placeBuilding(type, fx, fz, playerAngle + Math.PI);
+      syncBuildingsSave();
+      closePanels();
+      toast(def.icon + ' ' + def.name + 'を建てた！開拓度 ' + devPoints());
+      updateHUD(); save();
+    });
+    grid.appendChild(btn);
+  });
+}
+function closePanels(){
+  $('buildPanel').classList.remove('open');
+  $('menuPanel').classList.remove('open');
+}
+
+/* ---------- controls: joystick ---------- */
+var joyVec = {x:0, y:0};
+var joyPointerId = null;
+var joyBase = $('joyBase'), joyKnob = $('joyKnob');
+function joyUpdate(e){
+  var r = joyBase.getBoundingClientRect();
+  var cx = r.left + r.width/2, cy = r.top + r.height/2;
+  var dx = e.clientX - cx, dy = e.clientY - cy;
+  var max = r.width/2 - 8;
+  var len = Math.hypot(dx, dy);
+  if(len > max){ dx *= max/len; dy *= max/len; len = max; }
+  joyKnob.style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
+  var dead = 6;
+  if(len < dead){ joyVec.x = 0; joyVec.y = 0; }
+  else { joyVec.x = dx/max; joyVec.y = dy/max; }
+}
+function joyReset(){
+  joyPointerId = null; joyVec.x = 0; joyVec.y = 0;
+  joyKnob.style.transform = 'translate(-50%,-50%)';
+}
+joyBase.addEventListener('pointerdown', function(e){
+  e.preventDefault(); e.stopPropagation();
+  joyPointerId = e.pointerId;
+  try{ joyBase.setPointerCapture(e.pointerId); }catch(err){}
+  joyUpdate(e);
+});
+joyBase.addEventListener('pointermove', function(e){
+  if(e.pointerId === joyPointerId){ e.preventDefault(); joyUpdate(e); }
+});
+['pointerup','pointercancel'].forEach(function(ev){
+  joyBase.addEventListener(ev, function(e){
+    if(e.pointerId === joyPointerId) joyReset();
+  });
+});
+
+/* ---------- controls: camera drag ---------- */
+var camYaw = S.yaw || 0, camPitch = 0.62, camDist = 15;
+var dragId = null, dragLast = null;
+var canvas = renderer.domElement;
+canvas.addEventListener('pointerdown', function(e){
+  dragId = e.pointerId; dragLast = {x:e.clientX, y:e.clientY};
+  try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
+});
+canvas.addEventListener('pointermove', function(e){
+  if(e.pointerId !== dragId || !dragLast) return;
+  var dx = e.clientX - dragLast.x, dy = e.clientY - dragLast.y;
+  dragLast = {x:e.clientX, y:e.clientY};
+  camYaw -= dx * 0.006;
+  camPitch = clamp(camPitch + dy * 0.004, 0.18, 1.15);
+});
+['pointerup','pointercancel'].forEach(function(ev){
+  canvas.addEventListener(ev, function(e){
+    if(e.pointerId === dragId){ dragId = null; dragLast = null; }
+  });
+});
+canvas.addEventListener('wheel', function(e){
+  camDist = clamp(camDist + e.deltaY * 0.02, 9, 24);
+}, {passive:true});
+
+/* keyboard */
+var keys = {};
+addEventListener('keydown', function(e){
+  keys[e.key.toLowerCase()] = true;
+  if(e.key === ' ' || e.key.toLowerCase() === 'e'){ e.preventDefault(); doAction(); }
+});
+addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
+
+/* ---------- buttons ---------- */
+$('actionBtn').addEventListener('click', doAction);
+$('buildBtn').addEventListener('click', function(){
+  var open = $('buildPanel').classList.contains('open');
+  closePanels();
+  if(!open){ renderBuildPanel(); $('buildPanel').classList.add('open'); }
+});
+$('menuBtn').addEventListener('click', function(){
+  var open = $('menuPanel').classList.contains('open');
+  closePanels();
+  if(!open){ $('nameInput').value = S.islandName; $('menuPanel').classList.add('open'); }
+});
+document.querySelectorAll('[data-close]').forEach(function(btn){
+  btn.addEventListener('click', closePanels);
+});
+$('eatBtn').addEventListener('click', function(){
+  if(S.inv.cooked > 0){
+    S.inv.cooked--; S.hunger = clamp(S.hunger + 42, 0, 100); S.hp = clamp(S.hp + 5, 0, 100);
+    toast('🍢 焼き果物を食べた！お腹いっぱい');
+  } else if(S.inv.fruit > 0){
+    S.inv.fruit--; S.hunger = clamp(S.hunger + 26, 0, 100);
+    toast('🍎 果物を食べた！');
+  } else toast('食べ物がないよ。果物を集めてね');
+  updateHUD(); save();
+});
+$('drinkBtn').addEventListener('click', function(){
+  if(S.inv.water > 0){
+    S.inv.water--; S.thirst = clamp(S.thirst + 45, 0, 100);
+    toast('💧 水を飲んだ！');
+  } else toast('水がないよ。池で汲んでね');
+  updateHUD(); save();
+});
+$('sleepBtn').addEventListener('click', function(){ closePanels(); sleep(); });
+$('nameSave').addEventListener('click', function(){
+  var v = $('nameInput').value.trim();
+  if(v){ S.islandName = v; toast('🏝️ 島の名前は「' + v + '」！'); }
+  closePanels(); updateHUD(); save();
+});
+$('resetBtn').addEventListener('click', function(){
+  if(confirm('最初からやり直す？島の開拓は全部消えるよ。')){
+    try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+    location.reload();
+  }
+});
+document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
+document.addEventListener('touchmove', function(e){
+  if(e.target === canvas || e.target === joyBase) e.preventDefault();
+}, {passive:false});
+
+/* ---------- day / night ---------- */
+var skyStops = [
+  {h:0,  sky:new THREE.Color(0x0b1026), sun:0.0,  hemi:0.25},
+  {h:5,  sky:new THREE.Color(0x1b2a4a), sun:0.0,  hemi:0.3},
+  {h:6.5,sky:new THREE.Color(0xffb37a), sun:0.45, hemi:0.55},
+  {h:9,  sky:new THREE.Color(0x87ceeb), sun:1.0,  hemi:0.85},
+  {h:16, sky:new THREE.Color(0x87ceeb), sun:1.0,  hemi:0.85},
+  {h:18, sky:new THREE.Color(0xff9a5c), sun:0.4,  hemi:0.55},
+  {h:19.5,sky:new THREE.Color(0x2a3560), sun:0.0, hemi:0.32},
+  {h:24, sky:new THREE.Color(0x0b1026), sun:0.0,  hemi:0.25}
+];
+function updateSky(){
+  var h = S.minutes / 60;
+  var a = skyStops[0], b = skyStops[skyStops.length-1];
+  for(var i=0;i<skyStops.length-1;i++){
+    if(h >= skyStops[i].h && h <= skyStops[i+1].h){ a = skyStops[i]; b = skyStops[i+1]; break; }
+  }
+  var t = (h - a.h) / Math.max(0.001, b.h - a.h);
+  var sky = a.sky.clone().lerp(b.sky, t);
+  scene.background.copy(sky);
+  scene.fog.color.copy(sky);
+  var sunI = a.sun + (b.sun - a.sun) * t;
+  hemi.intensity = a.hemi + (b.hemi - a.hemi) * t;
+  var ang = (h - 6) / 12 * Math.PI; // sunrise 6h -> sunset 18h
+  sun.position.set(Math.cos(ang) * 80, Math.max(6, Math.sin(ang) * 80), 35);
+  sun.intensity = sunI;
+  moon.intensity = sunI < 0.1 ? 0.22 : 0;
+  moon.position.set(-40, 60, -30);
+  var night = clamp(1 - sunI * 2.2, 0, 1);
+  flames.forEach(function(f){
+    if(f.light) f.light.intensity = 0.55 + night * 1.15;
+  });
+  return night;
+}
+
+/* ---------- main loop ---------- */
+var clock = new THREE.Clock();
+var hudTimer = 0, saveTimer = 0, walkPhase = 0, firstFrame = true;
+var actionBtn = $('actionBtn');
+
+function animate(){
+  requestAnimationFrame(animate);
+  var dt = Math.min(clock.getDelta(), 0.05);
+  var elapsed = clock.elapsedTime;
+  if(gatherCooldown > 0) gatherCooldown -= dt;
+
+  /* time: 1 game hour = 30 real seconds */
+  var dMin = dt * 2;
+  S.minutes += dMin; S.totalMin += dMin;
+  if(S.minutes >= 1440){ S.minutes -= 1440; S.day++; toast('🌅 ' + S.day + '日目になったよ'); }
+
+  /* stats */
+  S.hunger = clamp(S.hunger - dMin * 0.075, 0, 100);
+  S.thirst = clamp(S.thirst - dMin * 0.105, 0, 100);
+  if(S.hunger <= 0 || S.thirst <= 0) S.hp = clamp(S.hp - dMin * 0.35, 0, 100);
+  else if(S.hunger > 45 && S.thirst > 45) S.hp = clamp(S.hp + dMin * 0.12, 0, 100);
+  if(S.hp <= 0){
+    S.hp = 35; S.hunger = Math.max(S.hunger, 40); S.thirst = Math.max(S.thirst, 40);
+    player.position.set(0, 0, 16);
+    toast('😵 倒れて浜辺で目覚めた…気をつけてね');
+  }
+
+  /* input vector */
+  var ix = joyVec.x, iy = joyVec.y;
+  if(keys['w'] || keys['arrowup']) iy -= 1;
+  if(keys['s'] || keys['arrowdown']) iy += 1;
+  if(keys['a'] || keys['arrowleft']) ix -= 1;
+  if(keys['d'] || keys['arrowright']) ix += 1;
+  var mag = Math.hypot(ix, iy);
+  if(mag > 1){ ix /= mag; iy /= mag; mag = 1; }
+
+  var moving = mag > 0.08;
+  if(moving){
+    var fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
+    var rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+    var mx = fx * (-iy) + rx * ix;
+    var mz = fz * (-iy) + rz * ix;
+    var ml = Math.hypot(mx, mz) || 1;
+    mx /= ml; mz /= ml;
+    var inPond = Math.hypot(player.position.x - POND.x, player.position.z - POND.z) < POND.r;
+    var speed = (mag > 0.92 || keys['shift']) ? 9.5 : 6.8;
+    if(inPond) speed *= 0.55;
+    player.position.x += mx * speed * mag * dt;
+    player.position.z += mz * speed * mag * dt;
+    var targetAngle = Math.atan2(mx, mz);
+    var diff = targetAngle - playerAngle;
+    while(diff > Math.PI) diff -= Math.PI*2;
+    while(diff < -Math.PI) diff += Math.PI*2;
+    playerAngle += diff * Math.min(1, dt * 12);
+    walkPhase += dt * 11;
+  }
+  /* collisions / bounds */
+  var pd = Math.hypot(player.position.x, player.position.z);
+  if(pd > ISLAND_R - 1.5){
+    player.position.x *= (ISLAND_R - 1.5) / pd;
+    player.position.z *= (ISLAND_R - 1.5) / pd;
+  }
+  function pushOut(cx, cz, r){
+    var dx = player.position.x - cx, dz = player.position.z - cz;
+    var d = Math.hypot(dx, dz);
+    if(d > 0.001 && d < r){
+      player.position.x = cx + dx / d * r;
+      player.position.z = cz + dz / d * r;
+    }
+  }
+  pushOut(MOUNT.x, MOUNT.z, MOUNT.r - 1.5);
+  nodes.forEach(function(n){
+    if(n.type === 'tree' || n.type === 'palm' || n.type === 'fruitTree' || n.type === 'rock')
+      pushOut(n.x, n.z, 0.75);
+  });
+  buildingObjs.forEach(function(b){
+    if(b.type !== 'farm' && b.type !== 'fence')
+      pushOut(b.x, b.z, BUILDINGS[b.type].radius);
+  });
+  player.rotation.y = playerAngle;
+  player.position.y = moving ? Math.abs(Math.sin(walkPhase)) * 0.14 : 0;
+  var legL = player.getObjectByName('legL'), legR = player.getObjectByName('legR');
+  var armL = player.getObjectByName('armL'), armR = player.getObjectByName('armR');
+  var swing = moving ? Math.sin(walkPhase) * 0.55 : 0;
+  if(legL) legL.rotation.x = swing;
+  if(legR) legR.rotation.x = -swing;
+  if(armL) armL.rotation.x = -swing * 0.8;
+  if(armR) armR.rotation.x = swing * 0.8;
+
+  /* camera */
+  var cxp = player.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+  var czp = player.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+  var cyp = Math.sin(camPitch) * camDist + 1.5;
+  camera.position.lerp(new THREE.Vector3(cxp, cyp, czp), Math.min(1, dt * 7));
+  camera.lookAt(player.position.x, player.position.y + 1.6, player.position.z);
+
+  /* ocean + clouds */
+  ocean.position.y = -0.55 + Math.sin(elapsed * 0.7) * 0.07;
+  clouds.forEach(function(c, idx){
+    c.position.x += dt * (0.5 + idx * 0.05);
+    if(c.position.x > 110) c.position.x = -110;
+  });
+
+  /* node shake / respawn */
+  nodes.forEach(function(n){
+    if(n.shake > 0){
+      n.shake = Math.max(0, n.shake - dt * 2.4);
+      n.group.rotation.z = Math.sin(elapsed * 42) * 0.07 * n.shake;
+    } else n.group.rotation.z = 0;
+    if(n.amt <= 0 && S.totalMin >= n.respawnAt){
+      n.amt = n.maxAmt;
+      S.nodeAmt[n.id] = n.amt;
+      n.group.scale.setScalar(1);
+    }
+  });
+
+  /* flames / farm / flag */
+  flames.forEach(function(f, idx){
+    if(f.flames){
+      var s = 1 + Math.sin(elapsed * 11 + idx * 2) * 0.16;
+      f.flames[0].scale.set(s, 1 + Math.sin(elapsed * 13 + idx) * 0.2, s);
+      f.flames[1].scale.set(2 - s, 1 + Math.cos(elapsed * 15 + idx) * 0.18, 2 - s);
+    }
+  });
+  buildingObjs.forEach(function(b){
+    if(b.type === 'farm' && b.sprouts){
+      var grow = clamp((S.totalMin - b.plantedAt) / 240, 0.12, 1);
+      b.sprouts.scale.setScalar(grow);
+      b.sprouts.children.forEach(function(ch){
+        if(ch.name === 'cropFruit') ch.visible = grow >= 1;
+      });
+    }
+    if(b.type === 'flag' && b.flagMesh){
+      b.flagMesh.rotation.y = Math.sin(elapsed * 2.4 + b.x) * 0.22;
+    }
+  });
+
+  updateSky();
+
+  /* action button label */
+  hudTimer -= dt;
+  if(hudTimer <= 0){
+    hudTimer = 0.18;
+    var t = nearestTarget();
+    if(t){ actionBtn.textContent = t.label; actionBtn.classList.remove('idle'); }
+    else { actionBtn.textContent = 'しらべる'; actionBtn.classList.add('idle'); }
+    updateHUD();
+  }
+  saveTimer -= dt;
+  if(saveTimer <= 0){
+    saveTimer = 5;
+    S.px = player.position.x; S.pz = player.position.z; S.yaw = camYaw;
+    save();
+  }
+
+  renderer.render(scene, camera);
+  if(firstFrame){
+    firstFrame = false;
+    $('loading').style.display = 'none';
+    if(buildingObjs.length === 0 && S.day === 1){
+      toast('🏝️ 無人島に流れ着いた！まずは木や草を集めよう');
+    } else {
+      toast('🏝️ おかえり！' + S.islandName + ' ' + S.day + '日目');
+    }
+  }
+}
+
+addEventListener('resize', function(){
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+addEventListener('pagehide', function(){
+  S.px = player.position.x; S.pz = player.position.z; S.yaw = camYaw;
+  save();
+});
+
+updateHUD();
+animate();
+})();
+</script>
+</body>
+</html>
