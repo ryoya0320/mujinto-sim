@@ -25,7 +25,8 @@
   #toast.show{opacity:1}
   button{font-family:inherit;touch-action:manipulation;cursor:pointer;border:none;color:#fff;font-weight:800}
   button:active{transform:scale(.94)}
-  #joyBase{position:fixed;z-index:20;left:calc(env(safe-area-inset-left,0px) + 18px);bottom:calc(env(safe-area-inset-bottom,0px) + 18px);width:118px;height:118px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.45);touch-action:none}
+  #joyZone{position:fixed;z-index:19;left:0;bottom:0;width:44%;height:68%;touch-action:none}
+  #joyBase{position:fixed;z-index:20;left:calc(env(safe-area-inset-left,0px) + 18px);bottom:calc(env(safe-area-inset-bottom,0px) + 18px);width:118px;height:118px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.45);touch-action:none;pointer-events:none}
   #joyKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.75);transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.35)}
   #btns{position:fixed;z-index:20;right:calc(env(safe-area-inset-right,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;flex-direction:column;align-items:flex-end;gap:8px}
   #btnRow{display:flex;gap:6px}
@@ -68,7 +69,7 @@
 <div id="game"></div>
 
 <div class="hud" id="topbar">
-  <span class="chip">🏝️ <span id="islandName">無人島</span> <small id="ver">v1.0.0</small></span>
+  <span class="chip">🏝️ <span id="islandName">無人島</span> <small id="ver">v1.0.1</small></span>
   <span class="chip" id="clock">1日目 07:00 ☀️</span>
   <span class="chip">開拓度 <span id="dev">0</span> <small id="rank">漂流者</small></span>
   <span id="stats">
@@ -80,6 +81,7 @@
 <div class="hud" id="inv"></div>
 <div class="hud" id="toast"></div>
 
+<div id="joyZone"></div>
 <div id="joyBase"><div id="joyKnob"></div></div>
 <div id="btns">
   <div id="btnRow">
@@ -106,7 +108,7 @@
   </div>
   <button class="menuBtn" id="sleepBtn">😴 寝て朝にする（体力回復）</button>
   <div class="help">
-    操作：左下ジョイスティックで移動／画面ドラッグでカメラ回転（PCはWASD＋ドラッグ、ホイールでズーム）<br>
+    操作：左下エリアを触って移動／右側ドラッグでカメラ回転（PCはWASD＋ドラッグ、ホイールでズーム）<br>
     木・岩・草・果物・池に近づくと右下ボタンで集められる。素材を集めて建設で島を開拓しよう。<br>
     作業台のそばで斧が作れる（集める量アップ）。焚き火では果物を焼ける。畑は時間がたつと収穫できるよ。
   </div>
@@ -693,12 +695,13 @@ function closePanels(){
 /* ---------- controls: joystick ---------- */
 var joyVec = {x:0, y:0};
 var joyPointerId = null;
+var joyCenter = null;
+var joyZone = $('joyZone');
 var joyBase = $('joyBase'), joyKnob = $('joyKnob');
 function joyUpdate(e){
-  var r = joyBase.getBoundingClientRect();
-  var cx = r.left + r.width/2, cy = r.top + r.height/2;
-  var dx = e.clientX - cx, dy = e.clientY - cy;
-  var max = r.width/2 - 8;
+  if(!joyCenter) return;
+  var dx = e.clientX - joyCenter.x, dy = e.clientY - joyCenter.y;
+  var max = 48;
   var len = Math.hypot(dx, dy);
   if(len > max){ dx *= max/len; dy *= max/len; len = max; }
   joyKnob.style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
@@ -707,21 +710,30 @@ function joyUpdate(e){
   else { joyVec.x = dx/max; joyVec.y = dy/max; }
 }
 function joyReset(){
-  joyPointerId = null; joyVec.x = 0; joyVec.y = 0;
+  joyPointerId = null; joyCenter = null; joyVec.x = 0; joyVec.y = 0;
   joyKnob.style.transform = 'translate(-50%,-50%)';
+  joyBase.style.left = ''; joyBase.style.top = ''; joyBase.style.bottom = '';
 }
-joyBase.addEventListener('pointerdown', function(e){
+/* 左下エリアは移動専用。触った場所にジョイスティックが出るので、
+   視点ドラッグと重ならない。 */
+joyZone.addEventListener('pointerdown', function(e){
   e.preventDefault(); e.stopPropagation();
+  if(joyPointerId !== null) return;
   joyPointerId = e.pointerId;
-  try{ joyBase.setPointerCapture(e.pointerId); }catch(err){}
+  joyCenter = {x:e.clientX, y:e.clientY};
+  var half = joyBase.offsetWidth / 2;
+  joyBase.style.left = (e.clientX - half) + 'px';
+  joyBase.style.top = (e.clientY - half) + 'px';
+  joyBase.style.bottom = 'auto';
+  try{ joyZone.setPointerCapture(e.pointerId); }catch(err){}
   joyUpdate(e);
 });
-joyBase.addEventListener('pointermove', function(e){
-  if(e.pointerId === joyPointerId){ e.preventDefault(); joyUpdate(e); }
+joyZone.addEventListener('pointermove', function(e){
+  if(e.pointerId === joyPointerId){ e.preventDefault(); e.stopPropagation(); joyUpdate(e); }
 });
 ['pointerup','pointercancel'].forEach(function(ev){
-  joyBase.addEventListener(ev, function(e){
-    if(e.pointerId === joyPointerId) joyReset();
+  joyZone.addEventListener(ev, function(e){
+    if(e.pointerId === joyPointerId){ e.preventDefault(); e.stopPropagation(); joyReset(); }
   });
 });
 
@@ -730,6 +742,11 @@ var camYaw = S.yaw || 0, camPitch = 0.62, camDist = 15;
 var dragId = null, dragLast = null;
 var canvas = renderer.domElement;
 canvas.addEventListener('pointerdown', function(e){
+  /* 左下は移動専用エリアなので視点は動かさない。
+     視点ドラッグは右側から始めた時だけ。 */
+  if(e.pointerId === joyPointerId) return;
+  if(e.clientX < innerWidth * 0.44 && e.clientY > innerHeight * 0.32) return;
+  if(dragId !== null) return;
   dragId = e.pointerId; dragLast = {x:e.clientX, y:e.clientY};
   try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
 });
@@ -803,7 +820,7 @@ $('resetBtn').addEventListener('click', function(){
 });
 document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
 document.addEventListener('touchmove', function(e){
-  if(e.target === canvas || e.target === joyBase) e.preventDefault();
+  if(e.target === canvas || e.target === joyZone) e.preventDefault();
 }, {passive:false});
 
 /* ---------- day / night ---------- */
