@@ -6,9 +6,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>砂漠を消すゲーム</title>
 <style>
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none}
   html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#87ceeb;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;touch-action:none}
-  #c{position:fixed;inset:0;display:block}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block}
   .hud{position:fixed;z-index:10;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.55)}
   #topLeft{top:calc(8px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));background:rgba(40,20,5,.62);border-radius:12px;padding:6px 10px;min-width:150px}
   #grains{font-size:19px;font-weight:900;line-height:1.1}
@@ -87,7 +87,7 @@
 <div id="stickBase"><div id="stickKnob"></div></div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="floaters"></div>
-<div class="hud" id="version">砂漠を消すゲーム v1.0.1</div>
+<div class="hud" id="version">砂漠を消すゲーム v1.0.2</div>
 <div class="overlay" id="shopOverlay"><div class="panel">
   <h2>🛒 道具ショップ</h2>
   <div class="sub" id="shopCoins"></div>
@@ -127,7 +127,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 </script>
 <script>
 "use strict";
-/* ===== 砂漠を消すゲーム v1.0.1 ===== */
+/* ===== 砂漠を消すゲーム v1.0.2 ===== */
 const TOTAL_GRAINS = 1.6e12;
 const TOOLS = [
   {name:"手",                  icon:"🖐️", scoop:1,      cap:10,      price:0,        radius:1.1},
@@ -373,11 +373,24 @@ function updateParticles(dt){
     if(p.life<=0){ scene.remove(p.m); particles.splice(i,1); }
   }
 }
-function resize(){
-  const w=window.innerWidth, h=window.innerHeight;
-  renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix();
+let lastVW=0, lastVH=0;
+function viewportSize(){
+  const vv=window.visualViewport;
+  return [Math.round((vv&&vv.width)||window.innerWidth),
+          Math.round((vv&&vv.height)||window.innerHeight)];
 }
-window.addEventListener("resize", resize);
+function resize(){
+  if(!renderer||!camera) return;
+  const [w,h]=viewportSize();
+  if(w===lastVW&&h===lastVH) return;
+  lastVW=w; lastVH=h;
+  renderer.setSize(w,h,false); // CSS(#c 100%x100%)が表示サイズを決める
+  camera.aspect=w/h; camera.updateProjectionMatrix();
+}
+function resizeSoon(){ resize(); [60,250,600].forEach(ms=>setTimeout(resize,ms)); }
+window.addEventListener("resize", resizeSoon);
+window.addEventListener("orientationchange", resizeSoon);
+if(window.visualViewport) window.visualViewport.addEventListener("resize", resize);
 
 /* ===== game logic ===== */
 const $=id=>document.getElementById(id);
@@ -566,9 +579,11 @@ document.addEventListener("touchstart", e=>{
   for(const t of e.changedTouches){
     if(isUI(t.target)) continue;
     if(t.clientX < window.innerWidth*0.42 && touches.stick===null){
-      touches.stick=t.identifier; stickOrigin={x:t.clientX,y:t.clientY};
+      touches.stick=t.identifier;
+      stickOrigin={x:Math.max(58,Math.min(window.innerWidth-58,t.clientX)),
+                   y:Math.max(58,Math.min(window.innerHeight-58,t.clientY))};
       const b=$("stickBase"); b.style.display="block";
-      b.style.left=(t.clientX-55)+"px"; b.style.top=(t.clientY-55)+"px";
+      b.style.left=(stickOrigin.x-55)+"px"; b.style.top=(stickOrigin.y-55)+"px";
       $("stickKnob").style.left="31px"; $("stickKnob").style.top="31px";
     }else if(touches.look===null){
       touches.look=t.identifier; lookLast={x:t.clientX,y:t.clientY};
@@ -635,6 +650,7 @@ window.addEventListener("keyup", e=>{
 /* ===== main loop ===== */
 let scoopTimer=0, saveTimer=0, lastT=performance.now(), sellCooldown=0;
 function loop(now){
+  resize(); // 回転時にresizeが来なくても次フレームで追従する
   requestAnimationFrame(loop);
   const dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
   const overlayOpen=document.querySelector(".overlay.open");
