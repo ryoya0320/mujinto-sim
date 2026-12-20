@@ -37,9 +37,11 @@
   .floater{position:absolute;font-weight:900;font-size:19px;color:#ffe082;animation:floatUp 1.15s ease-out forwards;text-shadow:0 1px 4px rgba(0,0,0,.6)}
   @keyframes floatUp{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-74px)}}
   #version{left:calc(8px + env(safe-area-inset-left));bottom:calc(5px + env(safe-area-inset-bottom));font-size:10px;font-weight:700;opacity:.8}
-  .overlay{position:fixed;inset:0;z-index:30;background:rgba(20,10,0,.55);display:none;align-items:center;justify-content:center;padding:14px}
+  .overlay{position:fixed;inset:0;z-index:30;background:rgba(20,10,0,.55);display:none;align-items:center;justify-content:center;padding:14px;touch-action:manipulation}
+  .overlay,.overlay *{touch-action:pan-y}
+  .overlay button{touch-action:manipulation}
   .overlay.open{display:flex}
-  .panel{background:#fff8ec;border-radius:18px;max-width:560px;width:100%;max-height:92vh;overflow-y:auto;padding:16px 18px;color:#4e342e;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+  .panel{position:relative;background:#fff8ec;border-radius:18px;max-width:560px;width:100%;max-height:92vh;max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:16px 18px;color:#4e342e;box-shadow:0 12px 40px rgba(0,0,0,.4)}
   .panel h2{margin:0 0 4px;font-size:21px}
   .panel .sub{font-size:12px;color:#8d6e63;margin-bottom:10px}
   .shopItem{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid #ffe0b2;border-radius:14px;padding:8px 12px;margin-bottom:8px}
@@ -51,6 +53,8 @@
   .buyBtn:disabled{background:#d7ccc8;color:#a1887f;cursor:default}
   .buyBtn.owned{background:#66bb6a}
   .closeBtn{width:100%;margin-top:6px;background:#6d4c41;color:#fff;border:none;border-radius:12px;padding:12px;font-weight:900;font-size:16px;cursor:pointer}
+  .closeX{position:sticky;top:0;float:right;z-index:5;background:#6d4c41;color:#fff;border:none;border-radius:12px;padding:10px 16px;font-weight:900;font-size:15px;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.25);margin:-4px -6px 6px 10px}
+  .closeX:active{transform:scale(.94)}
   .treasureGrid{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin:10px 0}
   .treasureCell{background:#fff;border:2px solid #ffe0b2;border-radius:12px;text-align:center;padding:7px 2px;font-size:23px}
   .treasureCell .tn{display:block;font-size:9px;font-weight:800;color:#8d6e63;margin-top:2px}
@@ -87,14 +91,16 @@
 <div id="stickBase"><div id="stickKnob"></div></div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="floaters"></div>
-<div class="hud" id="version">砂漠を消すゲーム v1.0.2</div>
+<div class="hud" id="version">砂漠を消すゲーム v1.0.3</div>
 <div class="overlay" id="shopOverlay"><div class="panel">
+  <button class="closeX" data-close="shopOverlay">✕ とじる</button>
   <h2>🛒 道具ショップ</h2>
   <div class="sub" id="shopCoins"></div>
   <div id="shopList"></div>
   <button class="closeBtn" data-close="shopOverlay">とじる</button>
 </div></div>
 <div class="overlay" id="menuOverlay"><div class="panel">
+  <button class="closeX" data-close="menuOverlay">✕ とじる</button>
   <h2>☰ メニュー</h2>
   <div class="sub" id="menuStats"></div>
   <div style="font-weight:900">🏺 お宝コレクション <span id="treasureCount"></span></div>
@@ -127,7 +133,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 </script>
 <script>
 "use strict";
-/* ===== 砂漠を消すゲーム v1.0.2 ===== */
+/* ===== 砂漠を消すゲーム v1.0.3 ===== */
 const TOTAL_GRAINS = 1.6e12;
 const TOOLS = [
   {name:"手",                  icon:"🖐️", scoop:1,      cap:10,      price:0,        radius:1.1},
@@ -561,6 +567,8 @@ function renderMenu(){
 $("shopBtn").onclick=()=>{ renderShop(); $("shopOverlay").classList.add("open"); };
 $("menuBtn").onclick=()=>{ renderMenu(); $("menuOverlay").classList.add("open"); };
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>$(b.dataset.close).classList.remove("open"));
+["shopOverlay","menuOverlay"].forEach(id=>{ const ov=$(id);
+  ov.addEventListener("click",e=>{ if(e.target===ov) ov.classList.remove("open"); }); });
 $("resetBtn").onclick=()=>{
   if(!confirm("セーブを消して最初からやり直す？")) return;
   localStorage.removeItem(SAVE_KEY); location.reload();
